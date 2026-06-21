@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard EHDW Kecamatan Barambai 2026</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css">
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
+    * { font-family: 'Plus Jakarta Sans', sans-serif; }
+    
+    :root {
+        --primary-gradient: linear-gradient(135deg, #0ea5e9 0%, #10b981 100%);
+        --card-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        --card-shadow-hover: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+    }
+    
+    body {
+        background: linear-gradient(to bottom, #f0f9ff 0%, #ecfdf5 100%);
+        min-height: 100vh;
+    }
+    
+    .gradient-text {
+        background: var(--primary-gradient);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+    }
+    
+    .glass-card {
+        background: rgba(255, 255, 255, 0.9);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        box-shadow: var(--card-shadow);
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    
+    .glass-card:hover {
+        box-shadow: var(--card-shadow-hover);
+        transform: translateY(-2px);
+    }
+    
+    .stat-card {
+        background: var(--primary-gradient);
+        color: white;
+    }
+    
+    .modal-backdrop {
+        background: rgba(15, 23, 42, 0.7);
+        backdrop-filter: blur(8px);
+    }
+    
+    @keyframes shimmer {
+        0% { background-position: -1000px 0; }
+        100% { background-position: 1000px 0; }
+    }
+    
+    .skeleton {
+        animation: shimmer 2s infinite;
+        background: linear-gradient(to right, #f6f7f8 0%, #edeef1 20%, #f6f7f8 40%, #f6f7f8 100%);
+        background-size: 1000px 100%;
+    }
+    
+    .progress-ring {
+        transform: rotate(-90deg);
+    }
+    
+    @media (max-width: 390px) {
+        .stat-value { font-size: 1.5rem !important; }
+        .chart-container { height: 300px !important; }
+    }
+</style>
+</head>
+<body>
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="fixed inset-0 z-50 flex items-center justify-center bg-gradient-to-br from-sky-50 to-emerald-50">
+        <div class="text-center">
+            <div class="inline-block w-16 h-16 border-4 border-sky-200 border-t-sky-600 rounded-full animate-spin mb-4"></div>
+            <p class="text-slate-600 font-medium">Memuat data EHDW...</p>
+            <p class="text-slate-400 text-sm mt-2">Mengambil data terbaru dari Google Sheets</p>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="sticky top-0 z-40 bg-white/80 backdrop-blur-lg border-b border-slate-200/80 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-12 h-12 rounded-xl flex items-center justify-center" style="background: var(--primary-gradient);">
+                        <i class="ri-dashboard-3-line text-white text-2xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-xl sm:text-2xl font-bold text-slate-800">Dashboard EHDW</h1>
+                        <p class="text-xs sm:text-sm text-slate-500">Kecamatan Barambai</p>
+                    </div>
+                </div>
+                <a href="https://tppkecamatanbarambai.blogspot.com/" target="_blank" rel="noopener noreferrer" 
+                   class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-white font-medium text-sm transition-all hover:scale-105 hover:shadow-lg"
+                   style="background: var(--primary-gradient);">
+                    <i class="ri-links-line"></i>
+                    <span>Branch TPP Barambai</span>
+                    <i class="ri-external-link-line text-xs"></i>
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <!-- Error Alert -->
+        <div id="errorAlert" class="hidden mb-6 p-4 bg-red-50 border-l-4 border-red-500 rounded-lg">
+            <div class="flex items-start gap-3">
+                <i class="ri-error-warning-line text-red-500 text-xl flex-shrink-0 mt-0.5"></i>
+                <div>
+                    <h3 class="text-red-800 font-semibold">Gagal Memuat Data</h3>
+                    <p class="text-red-700 text-sm mt-1" id="errorMessage">Terjadi kesalahan saat mengambil data. Silakan refresh halaman.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Filter Section -->
+        <div class="glass-card rounded-2xl p-4 sm:p-6 mb-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-2">
+                        <i class="ri-calendar-line mr-1"></i>Filter Tahun
+                    </label>
+                    <select id="tahunFilter" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-sky-500 focus:ring-2 focus:ring-sky-200 transition-all bg-white">
+                        <option value="">Memuat...</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-2">
+                        <i class="ri-map-pin-line mr-1"></i>Filter Desa
+                    </label>
+                    <select id="desaFilter" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-sky-500 focus:ring-2 focus:ring-sky-200 transition-all bg-white">
+                        <option value="semua">Semua Desa</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <!-- Stats Overview -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-6">
+            <div class="stat-card rounded-2xl p-5 sm:p-6">
+                <div class="flex items-start justify-between mb-3">
+                    <div class="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center">
+                        <i class="ri-money-dollar-circle-line text-xl"></i>
+                    </div>
+                    <span class="text-xs bg-white/20 px-2 py-1 rounded-full">Total</span>
+                </div>
+                <p class="text-white/80 text-sm mb-1">Anggaran Layanan Dasar</p>
+                <p class="text-2xl sm:text-3xl font-bold mb-1 stat-value" id="totalAnggaran">Rp 0</p>
+                <p class="text-white/70 text-xs">Se-Kecamatan Barambai</p>
+            </div>
+            
+            <div class="stat-card rounded-2xl p-5 sm:p-6">
+                <div class="flex items-start justify-between mb-3">
+                    <div class="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center">
+                        <i class="ri-bar-chart-box-line text-xl"></i>
+                    </div>
+                    <span class="text-xs bg-white/20 px-2 py-1 rounded-full" id="persenRealisasi">0%</span>
+                </div>
+                <p class="text-white/80 text-sm mb-1">Realisasi Anggaran</p>
+                <p class="text-2xl sm:text-3xl font-bold mb-1 stat-value" id="totalRealisasi">Rp 0</p>
+                <p class="text-white/70 text-xs">Telah terealisasi</p>
+            </div>
+            
+            <div class="glass-card rounded-2xl p-5 sm:p-6">
+                <div class="flex items-start justify-between mb-3">
+                    <div class="w-10 h-10 rounded-lg flex items-center justify-center" style="background: linear-gradient(135deg, #f97316 0%, #fb923c 100%);">
+                        <i class="ri-hospital-line text-white text-xl"></i>
+                    </div>
+                </div>
+                <p class="text-slate-600 text-sm mb-1">Total Posyandu</p>
+                <p class="text-2xl sm:text-3xl font-bold gradient-text mb-1 stat-value" id="totalPosyandu">0</p>
+                <p class="text-slate-500 text-xs">Unit tersedia</p>
+            </div>
+            
+            <div class="glass-card rounded-2xl p-5 sm:p-6">
+                <div class="flex items-start justify-between mb-3">
+                    <div class="w-10 h-10 rounded-lg flex items-center justify-center" style="background: linear-gradient(135deg, #8b5cf6 0%, #a78bfa 100%);">
+                        <i class="ri-book-open-line text-white text-xl"></i>
+                    </div>
+                </div>
+                <p class="text-slate-600 text-sm mb-1">Total TK/PAUD</p>
+                <p class="text-2xl sm:text-3xl font-bold gradient-text mb-1 stat-value" id="totalTkPaud">0</p>
+                <p class="text-slate-500 text-xs">Unit tersedia</p>
+            </div>
+        </div>
+
+        <!-- Chart Section -->
+        <div class="glass-card rounded-2xl p-4 sm:p-6 mb-6">
+            <div class="flex items-center justify-between mb-6">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-bold text-slate-800">Grafik Anggaran vs Realisasi</h2>
+                    <p class="text-sm text-slate-500 mt-1">Perbandingan per desa</p>
+                </div>
+                <div class="flex gap-2">
+                    <div class="flex items-center gap-1.5">
+                        <div class="w-3 h-3 rounded-full bg-sky-500"></div>
+                        <span class="text-xs text-slate-600">Anggaran</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <div class="w-3 h-3 rounded-full bg-emerald-500"></div>
+                        <span class="text-xs text-slate-600">Realisasi</span>
+                    </div>
+                </div>
+            </div>
+            <div class="chart-container relative" style="height: 400px;">
+                <canvas id="anggaranChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Desa Cards Grid -->
+        <div class="mb-4 flex items-center justify-between">
+            <h2 class="text-lg sm:text-xl font-bold text-slate-800">Data Per Desa</h2>
+            <span class="text-sm text-slate-500" id="desaCount">0 Desa</span>
+        </div>
+        <div id="desaGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 mb-8">
+            <!-- Cards will be inserted here -->
+        </div>
+
+        <!-- Footer Note -->
+        <div class="glass-card rounded-2xl p-4 sm:p-6 text-center">
+            <div class="flex items-center justify-center gap-2 text-slate-600 text-sm">
+                <i class="ri-information-line text-lg"></i>
+                <p>Data lebih detail dapat dilihat pada website: 
+                    <a href="https://ehdw.kemendesa.go.id/#/Data SDGs" target="_blank" rel="noopener noreferrer" 
+                       class="text-sky-600 hover:text-sky-700 font-medium underline">
+                        https://ehdw.kemendesa.go.id/#/Data SDGs
+                    </a>
+                </p>
+            </div>
+        </div>
+    </main>
+
+    <!-- Detail Modal -->
+    <div id="detailModal" class="hidden fixed inset-0 z-50 overflow-y-auto">
+        <div class="modal-backdrop fixed inset-0" onclick="closeModal()"></div>
+        <div class="flex items-center justify-center min-h-screen p-4">
+            <div class="relative glass-card rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto">
+                <div class="sticky top-0 bg-white/95 backdrop-blur-lg border-b border-slate-200 px-6 py-4 flex items-center justify-between z-10">
+                    <h3 class="text-xl font-bold text-slate-800" id="modalTitle">Detail Desa</h3>
+                    <button onclick="closeModal()" class="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center transition-colors">
+                        <i class="ri-close-line text-xl text-slate-600"></i>
+                    </button>
+                </div>
+                <div class="p-6" id="modalContent">
+                    <!-- Modal content will be inserted here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSiV5zqEiT_zWQzU01Yqn-MXLTsazsU75pasMpJTOhAeNg2QDgRrvtWyRvh0R7H8A/pub?gid=1306719041&single=true&output=csv';
+const DAFTAR_DESA = ['Barambai', 'Sungai Kali', 'Pendalaman', 'Handil Barabai', 'Bagagap', 'Barambai Karya Tani', 'Pendalaman Baru', 'Karya Baru', 'Barambai Kolam Kiri', 'Barambai Kolam Kanan', 'Barambai Kolam Kiri Dalam'];
+
+let allData = [];
+let filteredData = [];
+let chartInstance = null;
+
+const formatRupiah = (angka) => {
+    const num = parseFloat(angka) || 0;
+    return 'Rp ' + num.toLocaleString('id-ID');
+};
+
+const parseNumber = (str) => {
+    if (!str) return 0;
+    return parseFloat(str.toString().replace(/[^0-9.-]/g, '')) || 0;
+};
+
+async function loadData() {
+    try {
+        const response = await fetch(`${CSV_URL}&t=${Date.now()}`);
+        if (!response.ok) throw new Error('Gagal mengambil data dari server');
+        
+        const csvText = await response.text();
+        
+        Papa.parse(csvText, {
+            header: true,
+            skipEmptyLines: true,
+            complete: (results) => {
+                allData = results.data.map(row => ({
+                    tahun: row.tahun?.trim() || '',
+                    nama_desa: row['nama desa']?.trim() || '',
+                    nama_kpm: row['nama kpm']?.trim() || '',
+                    pelatihan_kpm: row['pelatihan kpm']?.trim() || '',
+                    jumlah_posyandu: parseNumber(row['jumlah posyandu']),
+                    jumlah_tk_paud: parseNumber(row['jumlah tk/paud']),
+                    anggaran_layanan_dasar: parseNumber(row['anggaran layanan dasar']),
+                    realisasi_anggaran: parseNumber(row['realisasi anggaran'])
+                }));
+                
+                initFilters();
+                updateDashboard();
+                document.getElementById('loadingOverlay').style.display = 'none';
+            },
+            error: (error) => {
+                showError('Gagal parse data CSV: ' + error.message);
+            }
+        });
+    } catch (error) {
+        showError('Gagal memuat data: ' + error.message);
+    }
+}
+
+function showError(message) {
+    document.getElementById('loadingOverlay').style.display = 'none';
+    document.getElementById('errorAlert').classList.remove('hidden');
+    document.getElementById('errorMessage').textContent = message;
+}
+
+function initFilters() {
+    const tahunSet = [...new Set(allData.map(d => d.tahun))].filter(t => t).sort().reverse();
+    const tahunFilter = document.getElementById('tahunFilter');
+    tahunFilter.innerHTML = tahunSet.map(t => 
+        `<option value="${t}" ${t === '2026' ? 'selected' : ''}>${t}</option>`
+    ).join('');
+    
+    const desaFilter = document.getElementById('desaFilter');
+    desaFilter.innerHTML = '<option value="semua">Semua Desa</option>' + 
+        DAFTAR_DESA.map(d => `<option value="${d}">${d}</option>`).join('');
+    
+    tahunFilter.addEventListener('change', updateDashboard);
+    desaFilter.addEventListener('change', updateDashboard);
+}
+
+function updateDashboard() {
+    const tahunSelected = document.getElementById('tahunFilter').value;
+    const desaSelected = document.getElementById('desaFilter').value;
+    
+    filteredData = allData.filter(d => {
+        const matchTahun = !tahunSelected || d.tahun === tahunSelected;
+        const matchDesa = desaSelected === 'semua' || d.nama_desa === desaSelected;
+        return matchTahun && matchDesa;
+    });
+    
+    updateStats();
+    updateChart();
+    updateDesaCards();
+}
+
+function aggregateByDesa(data) {
+    const aggregated = {};
+    DAFTAR_DESA.forEach(desa => {
+        aggregated[desa] = {
+            nama_desa: desa,
+            anggaran_layanan_dasar: 0,
+            realisasi_anggaran: 0,
+            jumlah_posyandu: 0,
+            jumlah_tk_paud: 0,
+            kpm: []
+        };
+    });
+    
+    data.forEach(row => {
+        if (aggregated[row.nama_desa]) {
+            aggregated[row.nama_desa].anggaran_layanan_dasar += row.anggaran_layanan_dasar;
+            aggregated[row.nama_desa].realisasi_anggaran += row.realisasi_anggaran;
+            aggregated[row.nama_desa].jumlah_posyandu = Math.max(aggregated[row.nama_desa].jumlah_posyandu, row.jumlah_posyandu);
+            aggregated[row.nama_desa].jumlah_tk_paud = Math.max(aggregated[row.nama_desa].jumlah_tk_paud, row.jumlah_tk_paud);
+            if (row.nama_kpm && !aggregated[row.nama_desa].kpm.find(k => k.nama === row.nama_kpm)) {
+                aggregated[row.nama_desa].kpm.push({
+                    nama: row.nama_kpm,
+                    pelatihan: row.pelatihan_kpm
+                });
+            }
+        }
+    });
+    
+    return Object.values(aggregated);
+}
+
+function updateStats() {
+    const desaData = aggregateByDesa(filteredData);
+    
+    const totalAnggaran = desaData.reduce((sum, d) => sum + d.anggaran_layanan_dasar, 0);
+    const totalRealisasi = desaData.reduce((sum, d) => sum + d.realisasi_anggaran, 0);
+    const totalPosyandu = desaData.reduce((sum, d) => sum + d.jumlah_posyandu, 0);
+    const totalTkPaud = desaData.reduce((sum, d) => sum + d.jumlah_tk_paud, 0);
+    const persenRealisasi = totalAnggaran > 0 ? ((totalRealisasi / totalAnggaran) * 100).toFixed(1) : 0;
+    
+    document.getElementById('totalAnggaran').textContent = formatRupiah(totalAnggaran);
+    document.getElementById('totalRealisasi').textContent = formatRupiah(totalRealisasi);
+    document.getElementById('totalPosyandu').textContent = totalPosyandu;
+    document.getElementById('totalTkPaud').textContent = totalTkPaud;
+    document.getElementById('persenRealisasi').textContent = persenRealisasi + '%';
+}
+
+function updateChart() {
+    const desaData = aggregateByDesa(filteredData);
+    
+    const ctx = document.getElementById('anggaranChart');
+    if (chartInstance) chartInstance.destroy();
+    
+    chartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: desaData.map(d => d.nama_desa),
+            datasets: [
+                {
+                    label: 'Anggaran Layanan Dasar',
+                    data: desaData.map(d => d.anggaran_layanan_dasar),
+                    backgroundColor: 'rgba(14, 165, 233, 0.8)',
+                    borderColor: 'rgba(14, 165, 233, 1)',
+                    borderWidth: 2,
+                    borderRadius: 8,
+                },
+                {
+                    label: 'Realisasi Anggaran',
+                    data: desaData.map(d => d.realisasi_anggaran),
+                    backgroundColor: 'rgba(16, 185, 129, 0.8)',
+                    borderColor: 'rgba(16, 185, 129, 1)',
+                    borderWidth: 2,
+                    borderRadius: 8,
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: (context) => context.dataset.label + ': ' + formatRupiah(context.parsed.y)
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        callback: (value) => {
+                            if (value >= 1000000000) return 'Rp ' + (value / 1000000000).toFixed(1) + 'M';
+                            if (value >= 1000000) return 'Rp ' + (value / 1000000).toFixed(1) + ' Jt';
+                            return formatRupiah(value);
+                        }
+                    },
+                    grid: { color: 'rgba(0, 0, 0, 0.05)' }
+                },
+                x: {
+                    grid: { display: false },
+                    ticks: {
+                        maxRotation: 45,
+                        minRotation: 0,
+                        font: { size: 10 }
+                    }
+                }
+            }
+        }
+    });
+}
+
+function updateDesaCards() {
+    const desaData = aggregateByDesa(filteredData);
+    const grid = document.getElementById('desaGrid');
+    const desaSelected = document.getElementById('desaFilter').value;
+    
+    const displayData = desaSelected === 'semua' ? desaData : desaData.filter(d => d.nama_desa === desaSelected);
+    
+    document.getElementById('desaCount').textContent = `${displayData.length} Desa`;
+    
+    grid.innerHTML = displayData.map(desa => {
+        const persenRealisasi = desa.anggaran_layanan_dasar > 0 
+            ? ((desa.realisasi_anggaran / desa.anggaran_layanan_dasar) * 100).toFixed(1) 
+            : 0;
+        const sisaAnggaran = desa.anggaran_layanan_dasar - desa.realisasi_anggaran;
+        
+        return `
+            <div class="glass-card rounded-2xl p-5 cursor-pointer" onclick="showDetailModal('${desa.nama_desa}')">
+                <div class="flex items-start justify-between mb-4">
+                    <div class="flex-1">
+                        <h3 class="font-bold text-slate-800 text-base mb-1">${desa.nama_desa}</h3>
+                        <div class="flex items-center gap-1 text-xs text-slate-500">
+                            <i class="ri-user-star-line"></i>
+                            <span>${desa.kpm.length} KPM</span>
+                        </div>
+                    </div>
+                    <div class="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0" style="background: var(--primary-gradient);">
+                        <i class="ri-building-line text-white text-xl"></i>
+                    </div>
+                </div>
+                
+                <div class="space-y-3">
+                    <div>
+                        <div class="flex items-center justify-between text-xs text-slate-600 mb-1">
+                            <span>Anggaran</span>
+                            <span class="font-semibold">${formatRupiah(desa.anggaran_layanan_dasar)}</span>
+                        </div>
+                        <div class="w-full bg-slate-200 rounded-full h-2">
+                            <div class="h-2 rounded-full" style="width: ${persenRealisasi}%; background: var(--primary-gradient);"></div>
+                        </div>
+                        <div class="flex items-center justify-between text-xs text-slate-600 mt-1">
+                            <span>Realisasi</span>
+                            <span class="font-semibold text-emerald-600">${formatRupiah(desa.realisasi_anggaran)}</span>
+                        </div>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-3 pt-3 border-t border-slate-200">
+                        <div class="text-center">
+                            <div class="w-8 h-8 rounded-lg bg-orange-100 mx-auto mb-1 flex items-center justify-center">
+                                <i class="ri-hospital-line text-orange-600"></i>
+                            </div>
+                            <p class="text-xs text-slate-500">Posyandu</p>
+                            <p class="font-bold text-slate-800">${desa.jumlah_posyandu}</p>
+                        </div>
+                        <div class="text-center">
+                            <div class="w-8 h-8 rounded-lg bg-purple-100 mx-auto mb-1 flex items-center justify-center">
+                                <i class="ri-book-open-line text-purple-600"></i>
+                            </div>
+                            <p class="text-xs text-slate-500">TK/PAUD</p>
+                            <p class="font-bold text-slate-800">${desa.jumlah_tk_paud}</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="mt-4 pt-3 border-t border-slate-200 flex items-center justify-between">
+                    <span class="text-xs font-medium ${persenRealisasi >= 80 ? 'text-emerald-600' : persenRealisasi >= 50 ? 'text-amber-600' : 'text-rose-600'}">
+                        ${persenRealisasi}% Terealisasi
+                    </span>
+                    <i class="ri-arrow-right-line text-slate-400"></i>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function showDetailModal(namaDesa) {
+    const desaData = aggregateByDesa(filteredData).find(d => d.nama_desa === namaDesa);
+    if (!desaData) return;
+    
+    const persenRealisasi = desaData.anggaran_layanan_dasar > 0 
+        ? ((desaData.realisasi_anggaran / desaData.anggaran_layanan_dasar) * 100).toFixed(1) 
+        : 0;
+    const sisaAnggaran = desaData.anggaran_layanan_dasar - desaData.realisasi_anggaran;
+    
+    document.getElementById('modalTitle').textContent = `Detail Desa ${namaDesa}`;
+    document.getElementById('modalContent').innerHTML = `
+        <div class="space-y-6">
+            <!-- Summary Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="p-4 bg-gradient-to-br from-sky-50 to-sky-100 rounded-xl border border-sky-200">
+                    <p class="text-sm text-sky-700 mb-1">Anggaran Layanan Dasar</p>
+                    <p class="text-2xl font-bold text-sky-900">${formatRupiah(desaData.anggaran_layanan_dasar)}</p>
+                </div>
+                <div class="p-4 bg-gradient-to-br from-emerald-50 to-emerald-100 rounded-xl border border-emerald-200">
+                    <p class="text-sm text-emerald-700 mb-1">Realisasi Anggaran</p>
+                    <p class="text-2xl font-bold text-emerald-900">${formatRupiah(desaData.realisasi_anggaran)}</p>
+                    <p class="text-xs text-emerald-600 mt-1">${persenRealisasi}% dari total anggaran</p>
+                </div>
+            </div>
+            
+            <!-- Progress Bar -->
+            <div>
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-sm font-medium text-slate-700">Progress Realisasi</span>
+                    <span class="text-sm font-bold text-slate-800">${persenRealisasi}%</span>
+                </div>
+                <div class="w-full bg-slate-200 rounded-full h-3">
+                    <div class="h-3 rounded-full transition-all duration-500" 
+                         style="width: ${persenRealisasi}%; background: var(--primary-gradient);"></div>
+                </div>
+                <p class="text-xs text-slate-500 mt-2">Sisa anggaran: ${formatRupiah(sisaAnggaran)}</p>
+            </div>
+            
+            <!-- Stats -->
+            <div class="grid grid-cols-2 gap-4">
+                <div class="p-4 bg-orange-50 rounded-xl border border-orange-200">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 bg-orange-500 rounded-lg flex items-center justify-center">
+                            <i class="ri-hospital-line text-white"></i>
+                        </div>
+                        <div>
+                            <p class="text-xs text-orange-700">Jumlah Posyandu</p>
+                            <p class="text-xl font-bold text-orange-900">${desaData.jumlah_posyandu} Unit</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="p-4 bg-purple-50 rounded-xl border border-purple-200">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 bg-purple-500 rounded-lg flex items-center justify-center">
+                            <i class="ri-book-open-line text-white"></i>
+                        </div>
+                        <div>
+                            <p class="text-xs text-purple-700">Jumlah TK/PAUD</p>
+                            <p class="text-xl font-bold text-purple-900">${desaData.jumlah_tk_paud} Unit</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- KPM List -->
+            <div>
+                <h4 class="font-bold text-slate-800 mb-3 flex items-center gap-2">
+                    <i class="ri-team-line text-sky-600"></i>
+                    Daftar KPM (${desaData.kpm.length})
+                </h4>
+                ${desaData.kpm.length > 0 ? `
+                    <div class="space-y-2 max-h-64 overflow-y-auto">
+                        ${desaData.kpm.map((kpm, idx) => `
+                            <div class="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                                <div class="flex items-start gap-3">
+                                    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-emerald-500 flex items-center justify-center flex-shrink-0 text-white text-xs font-bold">
+                                        ${idx + 1}
+                                    </div>
+                                    <div class="flex-1 min-w-0">
+                                        <p class="font-medium text-slate-800 text-sm">${kpm.nama || '-'}</p>
+                                        <p class="text-xs text-slate-500 mt-0.5">
+                                            <i class="ri-graduation-cap-line mr-1"></i>
+                                            ${kpm.pelatihan || 'Belum ada data pelatihan'}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                ` : `
+                    <div class="text-center py-8 bg-slate-50 rounded-lg border border-slate-200">
+                        <i class="ri-inbox-line text-4xl text-slate-300 mb-2"></i>
+                        <p class="text-sm text-slate-500">Belum ada data KPM</p>
+                    </div>
+                `}
+            </div>
+        </div>
+    `;
+    
+    document.getElementById('detailModal').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+}
+
+function closeModal() {
+    document.getElementById('detailModal').classList.add('hidden');
+    document.body.style.overflow = 'auto';
+}
+
+// Init
+document.addEventListener('DOMContentLoaded', loadData);
+
+// Close modal on escape
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeModal();
+});
+</script>
+<script>(function(){document.addEventListener("click",function(e){var a=e.target.closest("[data-product-id]");if(!a)return;e.preventDefault();var pid=a.getAttribute("data-product-id");if(pid)parent.postMessage({type:"ecto-artifact-link-click",productId:pid},"*")})})();</script>
+</body>
+</html>
